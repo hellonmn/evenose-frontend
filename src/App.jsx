@@ -1,48 +1,73 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
-import { useAuthStore } from './store';
-import Navbar from './components/layout/Navbar';
-import Footer from './components/layout/Footer';
-import './App.css'
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
+import { Toaster } from "react-hot-toast";
+import { useAuthStore } from "./store";
+import Navbar from "./components/layout/Navbar";
+import Footer from "./components/layout/Footer";
+import "./App.css";
 
 // Pages
-import Home from './pages/Home';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Dashboard from './pages/Dashboard';
-import Hackathons from './pages/Hackathons';
-import HackathonDetail from './pages/HackathonDetail';
-import CreateHackathon from './pages/CreateHackathon';
-import MyCoordinations from './pages/MyCoordinations';
-import CoordinatorDashboard from './pages/CoordinatorDashboard';
-import JudgeDashboard from './pages/JudgeDashboard';
-import TeamDetail from './pages/TeamDetail';
-import Profile from './pages/Profile';
-import NotFound from './pages/NotFound';
+import Home from "./pages/Home";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Dashboard from "./pages/Dashboard";
+import AdminDashboard from "./pages/admin/Dashboard";
+import Hackathons from "./pages/Hackathons";
+import HackathonDetail from "./pages/HackathonDetail";
+import CreateHackathon from "./pages/CreateHackathon";
+import MyCoordinations from "./pages/MyCoordinations";
+import CoordinatorDashboard from "./pages/CoordinatorDashboard";
+import JudgeDashboard from "./pages/JudgeDashboard";
+import TeamDetail from "./pages/TeamDetail";
+import Profile from "./pages/Profile";
+import NotFound from "./pages/NotFound";
+
+
 
 // Protected Route Component
-function ProtectedRoute({ children }) {
-  const { isAuthenticated } = useAuthStore();
-  
+function ProtectedRoute({ children, allowedRoles }) {
+  const { isAuthenticated, user } = useAuthStore();
+
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
-  
+
+  if (allowedRoles && (!user?.roles || !allowedRoles.some(r => user.roles.includes(r)))) {
+    return <Navigate to="/unauthorized" replace />;
+  }
+
   return children;
 }
 
 // Public Route Component (redirect if authenticated)
 function PublicRoute({ children }) {
   const { isAuthenticated } = useAuthStore();
-  
+
   if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
-  
+
   return children;
 }
 
+function DashboardRouter() {
+  const { user } = useAuthStore();
+  const roles = user.roles || [];
+
+  if (roles.includes("admin")) return <AdminDashboard />;
+  if (roles.includes("judge")) return <JudgeDashboard />;
+
+  return <Dashboard />; // student / default user
+}
+
+
+
 function App() {
+  
   return (
     <Router>
       <div className="flex flex-col min-h-screen">
@@ -53,7 +78,7 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/hackathons" element={<Hackathons />} />
             <Route path="/hackathons/:id" element={<HackathonDetail />} />
-            
+
             {/* Auth Routes */}
             <Route
               path="/login"
@@ -73,11 +98,14 @@ function App() {
             />
 
             {/* Protected Routes */}
+
+
+            {/* Admin Routes */}
             <Route
               path="/dashboard"
               element={
                 <ProtectedRoute>
-                  <Dashboard />
+                  <DashboardRouter />
                 </ProtectedRoute>
               }
             />
@@ -140,21 +168,21 @@ function App() {
           toastOptions={{
             duration: 4000,
             style: {
-              background: '#363636',
-              color: '#fff',
+              background: "#363636",
+              color: "#fff",
             },
             success: {
               duration: 3000,
               iconTheme: {
-                primary: '#10B981',
-                secondary: '#fff',
+                primary: "#10B981",
+                secondary: "#fff",
               },
             },
             error: {
               duration: 4000,
               iconTheme: {
-                primary: '#EF4444',
-                secondary: '#fff',
+                primary: "#EF4444",
+                secondary: "#fff",
               },
             },
           }}

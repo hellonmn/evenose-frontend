@@ -22,11 +22,13 @@ export const useAuthStore = create(
         try {
           const response = await authAPI.login(credentials);
           const { token, user } = response.data;
+          console.log('Login response:', user.roles[0]);
           
           localStorage.setItem('token', token);
           set({ 
             token, 
             user, 
+            role: user.roles[0],
             isAuthenticated: true,
             isLoading: false 
           });
@@ -48,6 +50,7 @@ export const useAuthStore = create(
           set({ 
             token, 
             user, 
+            role: user.roles[0],
             isAuthenticated: true,
             isLoading: false 
           });

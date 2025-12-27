@@ -164,11 +164,11 @@ export default function Home() {
                   transition={{ delay: index * 0.1 }}
                   className="bg-white rounded-2xl p-8 shadow-lg hover:shadow-2xl transition-shadow"
                 >
-                  <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${feature.color} flex items-center justify-center mb-6`}>
+                  <div className={`w-14 h-14 rounded-xl bg-indigo-500 flex items-center justify-center mb-6`}>
                     <Icon className="w-7 h-7 text-white" />
                   </div>
-                  <h3 className="text-2xl font-bold mb-3">{feature.title}</h3>
-                  <p className="text-dark-600">{feature.description}</p>
+                  <h3 className="text-2xl font-bold mb-3 text-black">{feature.title}</h3>
+                  <p className="text-dark-600 text-gray-600">{feature.description}</p>
                 </motion.div>
               );
             })}
@@ -185,10 +185,10 @@ export default function Home() {
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
             >
-              <h2 className="text-4xl font-bold mb-6">
+              <h2 className="text-4xl font-bold mb-6 text-indigo-500">
                 Why Choose HackPlatform?
               </h2>
-              <p className="text-lg text-dark-600 mb-8">
+              <p className="text-lg text-dark-600 mb-8 text-gray-500">
                 We've built the most comprehensive hackathon management platform with features that scale from small campus events to large international competitions.
               </p>
               <ul className="space-y-4">
@@ -202,7 +202,7 @@ export default function Home() {
                     className="flex items-start gap-3"
                   >
                     <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0 mt-0.5" />
-                    <span className="text-dark-700">{benefit}</span>
+                    <span className="text-gray-700">{benefit}</span>
                   </motion.li>
                 ))}
               </ul>

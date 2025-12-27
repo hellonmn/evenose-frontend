@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { Trophy, Github, Twitter, Linkedin, Mail } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Trophy, Github, Twitter, Linkedin, Mail, Heart } from 'lucide-react';
 
 export default function Footer() {
   const footerLinks = {
@@ -30,75 +31,152 @@ export default function Footer() {
   };
 
   const socialLinks = [
-    { icon: Github, href: 'https://github.com', label: 'GitHub' },
-    { icon: Twitter, href: 'https://twitter.com', label: 'Twitter' },
-    { icon: Linkedin, href: 'https://linkedin.com', label: 'LinkedIn' },
-    { icon: Mail, href: 'mailto:contact@hackplatform.com', label: 'Email' },
+    { icon: Github, href: 'https://github.com', label: 'GitHub', color: 'hover:bg-gray-700' },
+    { icon: Twitter, href: 'https://twitter.com', label: 'Twitter', color: 'hover:bg-blue-500' },
+    { icon: Linkedin, href: 'https://linkedin.com', label: 'LinkedIn', color: 'hover:bg-blue-600' },
+    { icon: Mail, href: 'mailto:contact@hackplatform.com', label: 'Email', color: 'hover:bg-indigo-500' },
   ];
 
   return (
-    <footer className="bg-dark-900 text-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 mb-8">
+    <footer className="bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 text-white border-t-2 border-gray-700">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 lg:gap-12 mb-12">
           {/* Brand */}
-          <div className="col-span-2 md:col-span-1">
-            <Link to="/" className="flex items-center space-x-3 mb-4">
-              <div className="w-10 h-10 bg-gradient-to-br from-primary-500 to-secondary-500 rounded-xl flex items-center justify-center">
-                <Trophy className="w-6 h-6 text-white" />
-              </div>
-              <span className="text-xl font-bold">HackPlatform</span>
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.5 }}
+            className="col-span-2 md:col-span-1"
+          >
+            <Link to="/" className="flex items-center space-x-3 mb-6 group">
+              <motion.div 
+                whileHover={{ scale: 1.1, rotate: 5 }}
+                transition={{ type: "spring", stiffness: 400 }}
+                className="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center shadow-lg"
+              >
+                <Trophy className="w-7 h-7 text-indigo-600" />
+              </motion.div>
+              <span className="text-xl font-bold">
+                Hack<span className="text-indigo-400">Platform</span>
+              </span>
             </Link>
-            <p className="text-dark-400 text-sm mb-4">
+            <p className="text-gray-400 text-sm leading-relaxed mb-6">
               The ultimate platform for organizing and participating in hackathons worldwide.
             </p>
             <div className="flex space-x-3">
-              {socialLinks.map((social) => {
+              {socialLinks.map((social, index) => {
                 const Icon = social.icon;
                 return (
-                  <a
+                  <motion.a
                     key={social.label}
                     href={social.href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-10 h-10 bg-dark-800 hover:bg-dark-700 rounded-lg flex items-center justify-center transition-colors"
+                    initial={{ opacity: 0, scale: 0 }}
+                    whileInView={{ opacity: 1, scale: 1 }}
+                    viewport={{ once: true }}
+                    transition={{ delay: index * 0.1 }}
+                    whileHover={{ scale: 1.1, y: -2 }}
+                    whileTap={{ scale: 0.95 }}
+                    className={`w-11 h-11 bg-gray-800 rounded-xl flex items-center justify-center transition-all duration-300 ${social.color} shadow-md hover:shadow-lg`}
                     aria-label={social.label}
                   >
                     <Icon className="w-5 h-5" />
-                  </a>
+                  </motion.a>
                 );
               })}
             </div>
-          </div>
+          </motion.div>
 
           {/* Links */}
-          {Object.entries(footerLinks).map(([category, links]) => (
-            <div key={category}>
-              <h3 className="font-semibold mb-4">{category}</h3>
-              <ul className="space-y-2">
+          {Object.entries(footerLinks).map(([category, links], categoryIndex) => (
+            <motion.div
+              key={category}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: categoryIndex * 0.1, duration: 0.5 }}
+            >
+              <h3 className="font-bold text-white mb-5 tracking-tight">{category}</h3>
+              <ul className="space-y-3">
                 {links.map((link) => (
                   <li key={link.name}>
                     <Link
                       to={link.href}
-                      className="text-dark-400 hover:text-white transition-colors text-sm"
+                      className="text-gray-400 hover:text-indigo-400 transition-colors text-sm inline-block duration-200"
                     >
                       {link.name}
                     </Link>
                   </li>
                 ))}
               </ul>
-            </div>
+            </motion.div>
           ))}
         </div>
 
+        {/* Newsletter Section */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.5 }}
+          className="bg-gradient-to-r from-indigo-500/10 to-purple-500/10 border-2 border-gray-700 rounded-2xl p-8 mb-12"
+        >
+          <div className="max-w-2xl mx-auto text-center">
+            <h3 className="text-2xl font-bold mb-3 tracking-tight">Stay Updated</h3>
+            <p className="text-gray-400 mb-6">
+              Get the latest hackathon announcements and opportunities delivered to your inbox.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
+              <input
+                type="email"
+                placeholder="your@email.com"
+                className="flex-1 px-5 py-3 bg-gray-800 border-2 border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+              />
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl transition-all shadow-lg hover:shadow-xl"
+              >
+                Subscribe
+              </motion.button>
+            </div>
+          </div>
+        </motion.div>
+
         {/* Bottom */}
-        <div className="border-t border-dark-800 pt-8 flex flex-col md:flex-row justify-between items-center">
-          <p className="text-dark-400 text-sm">
+        <motion.div
+          initial={{ opacity: 0 }}
+          whileInView={{ opacity: 1 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.5, delay: 0.3 }}
+          className="border-t-2 border-gray-700 pt-8 flex flex-col md:flex-row justify-between items-center gap-4"
+        >
+          <p className="text-gray-400 text-sm">
             © {new Date().getFullYear()} HackPlatform. All rights reserved.
           </p>
-          <p className="text-dark-400 text-sm mt-2 md:mt-0">
-            Made with ❤️ for the hacker community
-          </p>
-        </div>
+          <div className="flex items-center gap-2 text-gray-400 text-sm">
+            <span>Made with</span>
+            <motion.div
+              animate={{ 
+                scale: [1, 1.2, 1],
+              }}
+              transition={{ 
+                duration: 1,
+                repeat: Infinity,
+                repeatDelay: 1 
+              }}
+            >
+              <div className="flex gap-1">
+              <Heart className="w-4 h-4 text-red-500 fill-red-500" />
+              <span>by JiNa</span>
+
+              </div>
+            </motion.div>
+            <span>for the hacker community</span>
+          </div>
+        </motion.div>
       </div>
     </footer>
   );

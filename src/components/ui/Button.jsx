@@ -2,11 +2,12 @@ import { motion } from 'framer-motion';
 import clsx from 'clsx';
 
 const variants = {
-  primary: 'btn-primary',
+  primary: 'btn-primary bg-indigo-600 text-white border-2 border-indigo-600 hover:bg-transparent hover:text-indigo-600 focus:ring-indigo-500',
   secondary: 'btn-secondary',
   outline: 'btn-outline',
   ghost: 'btn-ghost',
   danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-500',
+  cancel: 'bg-red-50 text-red-500 hover:bg-red-100 focus:ring-red-600',
 };
 
 const sizes = {
@@ -31,7 +32,7 @@ export default function Button({
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       className={clsx(
-        'btn',
+        'btn rounded-xl cursor-pointer',
         variants[variant],
         sizes[size],
         fullWidth && 'w-full',

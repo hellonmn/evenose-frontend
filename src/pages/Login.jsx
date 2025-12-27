@@ -18,7 +18,7 @@ export default function Login() {
     setLoading(true);
     try {
       await login(data);
-      toast.success('Login successful!');
+      toast.success('Login successful');
       navigate('/dashboard');
     } catch (error) {
       toast.error(error.response?.data?.message || 'Login failed');
@@ -28,27 +28,31 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-secondary-50 flex items-center justify-center p-4">
+    <div className="min-h-screen flex items-center justify-center bg-white px-4">
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.4, ease: 'easeOut' }}
         className="w-full max-w-md"
       >
-        <div className="text-center mb-8">
-          <Link to="/" className="inline-flex items-center gap-2 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-primary-600 to-secondary-600 rounded-xl flex items-center justify-center">
-              <Trophy className="w-7 h-7 text-white" />
+        <div className="relative bg-white/80 backdrop-blur-xl border border-white/40 rounded-3xl p-8">
+          <div className="absolute -top-12 left-1/2 -translate-x-1/2">
+            <div className="w-20 h-20 rounded-2xl bg-indigo-50 from-primary-600 to-secondary-600 flex items-center justify-center">
+              <Trophy className="w-9 h-9 text-indigo-500" />
             </div>
-            <span className="text-2xl font-bold gradient-text">HackPlatform</span>
-          </Link>
-          <h1 className="text-3xl font-bold text-dark-900 mb-2">Welcome Back</h1>
-          <p className="text-dark-600">Login to continue to your dashboard</p>
-        </div>
+          </div>
 
-        <div className="bg-white rounded-2xl shadow-xl p-8">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+          <div className="mt-10 text-center">
+            <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
+              Welcome back
+            </h1>
+            <p className="mt-2 text-sm text-gray-600">
+              Sign in to access your dashboard
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-5">
             <Input
-              label="Email Address"
               type="email"
               icon={Mail}
               placeholder="you@example.com"
@@ -63,7 +67,6 @@ export default function Login() {
             />
 
             <Input
-              label="Password"
               type="password"
               icon={Lock}
               placeholder="••••••••"
@@ -72,18 +75,24 @@ export default function Login() {
                 required: 'Password is required',
                 minLength: {
                   value: 6,
-                  message: 'Password must be at least 6 characters',
+                  message: 'Minimum 6 characters',
                 },
               })}
             />
 
             <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" className="rounded border-dark-300" />
-                <span className="text-dark-600">Remember me</span>
+              <label className="flex items-center gap-2 text-gray-600">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-gray-300 text-gray-600 focus:ring-indigo-500"
+                />
+                Remember me
               </label>
-              <Link to="/forgot-password" className="text-primary-600 hover:text-primary-700 font-medium">
-                Forgot password?
+              <Link
+                to="/forgot-password"
+                className="font-medium text-indigo-600 hover:text-indigo-700"
+              >
+                Forgot password
               </Link>
             </div>
 
@@ -91,24 +100,29 @@ export default function Login() {
               type="submit"
               fullWidth
               loading={loading}
+              variant='primary'
               icon={LogIn}
+              className="mt-2"
             >
-              Sign In
+              Sign in
             </Button>
           </form>
 
-          <div className="mt-6 text-center text-sm text-dark-600">
+          <div className="mt-6 text-center text-sm text-gray-600">
             Don't have an account?{' '}
-            <Link to="/register" className="text-primary-600 hover:text-primary-700 font-semibold">
-              Sign up for free
+            <Link
+              to="/register"
+              className="font-semibold text-primary-600 hover:text-primary-700"
+            >
+              Create now
             </Link>
           </div>
         </div>
 
-        <p className="text-center text-sm text-dark-500 mt-6">
-          By signing in, you agree to our{' '}
+        <p className="mt-6 text-center text-xs text-gray-500">
+          By continuing, you agree to the{' '}
           <Link to="/terms" className="text-primary-600 hover:underline">
-            Terms of Service
+            Terms
           </Link>{' '}
           and{' '}
           <Link to="/privacy" className="text-primary-600 hover:underline">
