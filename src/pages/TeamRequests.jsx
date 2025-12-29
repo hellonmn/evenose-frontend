@@ -38,8 +38,49 @@ export default function TeamRequests() {
 
   const fetchRequests = async () => {
     try {
-      const response = await teamAPI.getJoinRequests();
-      setRequests(response.data);
+      setLoading(true);
+      // Get all teams where user is leader
+      const teamsResponse = await teamAPI.getMyTeams();
+      const myTeams = teamsResponse.data.teams || [];
+      const teamsUserLeads = myTeams.filter(team => 
+        team.leader === user._id || team.leader?._id === user._id
+      );
+
+      // Fetch join requests for each team the user leads
+      const receivedRequestsPromises = teamsUserLeads.map(team => 
+        teamAPI.getJoinRequests(team._id).catch(() => ({ data: { joinRequests: [] } }))
+      );
+      const receivedResponses = await Promise.all(receivedRequestsPromises);
+      
+      // Flatten and format received requests
+      const received = receivedResponses.flatMap((response, index) => {
+        const team = teamsUserLeads[index];
+        return (response.data.joinRequests || []).map(req => ({
+          ...req,
+          team: {
+            _id: team._id,
+            teamName: team.teamName,
+            hackathon: team.hackathon
+          }
+        }));
+      });
+
+      // Get requests sent to the user (invitations they received)
+      const sentResponse = await teamAPI.getMyJoinRequests().catch(() => ({ data: { joinRequests: [] } }));
+      const sent = (sentResponse.data.joinRequests || []).map(req => ({
+        ...req,
+        team: {
+          _id: req.team?._id || req.team,
+          teamName: req.team?.teamName || 'Unknown Team',
+          hackathon: req.hackathon,
+          leader: req.sender
+        }
+      }));
+
+      setRequests({
+        received,
+        sent
+      });
     } catch (error) {
       console.error('Failed to fetch requests:', error);
       toast.error('Failed to load join requests');
@@ -48,10 +89,10 @@ export default function TeamRequests() {
     }
   };
 
-  const handleAcceptRequest = async (requestId) => {
+  const handleAcceptRequest = async (requestId, teamId) => {
     setActionLoading(true);
     try {
-      await teamAPI.acceptJoinRequest(requestId);
+      await teamAPI.acceptJoinRequest(teamId, requestId);
       toast.success('Request accepted! Member added to team');
       fetchRequests();
     } catch (error) {
@@ -61,10 +102,10 @@ export default function TeamRequests() {
     }
   };
 
-  const handleRejectRequest = async (requestId, reason = '') => {
+  const handleRejectRequest = async (requestId, teamId, reason = '') => {
     setActionLoading(true);
     try {
-      await teamAPI.rejectJoinRequest(requestId, { reason });
+      await teamAPI.rejectJoinRequest(teamId, requestId, { reason });
       toast.success('Request rejected');
       fetchRequests();
     } catch (error) {
@@ -106,61 +147,49 @@ export default function TeamRequests() {
   };
 
   return (
-    <div className="min-h-screen bg-dark-50 py-12">
+    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-blue-50 py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-4xl font-bold text-dark-900 mb-2">
+          <h1 className="text-4xl font-bold text-gray-900 mb-2 tracking-tight">
             Team Join Requests
           </h1>
-          <p className="text-dark-600">
+          <p className="text-gray-600">
             Manage requests to join your teams or track your sent requests
           </p>
         </div>
 
         {/* Tabs */}
-        <div className="mb-6 border-b border-dark-200">
-          <div className="flex gap-8">
+        <div className="mb-6 bg-white rounded-2xl shadow-sm border-2 border-gray-100 p-2">
+          <div className="flex gap-2">
             <button
               onClick={() => setActiveTab('received')}
-              className={`pb-4 px-2 font-semibold transition-colors relative ${
+              className={`flex-1 py-3 px-4 rounded-xl font-semibold transition-all relative ${
                 activeTab === 'received'
-                  ? 'text-primary-600'
-                  : 'text-dark-600 hover:text-dark-900'
+                  ? 'bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow-lg'
+                  : 'text-gray-600 hover:bg-gray-50'
               }`}
             >
               Received Requests
               {requests.received.filter(r => r.status === 'pending').length > 0 && (
-                <span className="ml-2 px-2 py-0.5 bg-primary-600 text-white text-xs rounded-full">
+                <span className="ml-2 px-2 py-0.5 bg-white text-purple-600 text-xs rounded-full font-bold">
                   {requests.received.filter(r => r.status === 'pending').length}
                 </span>
-              )}
-              {activeTab === 'received' && (
-                <motion.div
-                  layoutId="activeTab"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary-600"
-                />
               )}
             </button>
             <button
               onClick={() => setActiveTab('sent')}
-              className={`pb-4 px-2 font-semibold transition-colors relative ${
+              className={`flex-1 py-3 px-4 rounded-xl font-semibold transition-all relative ${
                 activeTab === 'sent'
-                  ? 'text-primary-600'
-                  : 'text-dark-600 hover:text-dark-900'
+                  ? 'bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow-lg'
+                  : 'text-gray-600 hover:bg-gray-50'
               }`}
             >
               Sent Requests
               {requests.sent.filter(r => r.status === 'pending').length > 0 && (
-                <span className="ml-2 px-2 py-0.5 bg-secondary-600 text-white text-xs rounded-full">
+                <span className="ml-2 px-2 py-0.5 bg-white text-purple-600 text-xs rounded-full font-bold">
                   {requests.sent.filter(r => r.status === 'pending').length}
                 </span>
-              )}
-              {activeTab === 'sent' && (
-                <motion.div
-                  layoutId="activeTab"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary-600"
-                />
               )}
             </button>
           </div>
@@ -178,15 +207,13 @@ export default function TeamRequests() {
             {activeTab === 'received' && (
               <div className="space-y-4">
                 {requests.received.length === 0 ? (
-                  <Card>
-                    <div className="text-center py-12">
-                      <Mail className="w-16 h-16 mx-auto mb-4 text-dark-400" />
-                      <h3 className="text-xl font-semibold mb-2">No requests yet</h3>
-                      <p className="text-dark-600">
-                        You haven't received any join requests for your teams
-                      </p>
-                    </div>
-                  </Card>
+                  <div className="bg-white rounded-3xl shadow-lg p-12 text-center border-2 border-gray-100">
+                    <Mail className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+                    <h3 className="text-xl font-semibold mb-2 text-gray-900">No requests yet</h3>
+                    <p className="text-gray-600">
+                      You haven't received any join requests for your teams
+                    </p>
+                  </div>
                 ) : (
                   requests.received.map((request) => (
                     <motion.div
@@ -194,41 +221,45 @@ export default function TeamRequests() {
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                     >
-                      <Card>
+                      <div className="bg-white rounded-3xl shadow-lg p-6 border-2 border-gray-100">
                         <div className="flex items-start justify-between mb-4">
                           <div className="flex items-start gap-4 flex-1">
-                            <div className="w-12 h-12 bg-primary-100 rounded-full flex items-center justify-center flex-shrink-0">
-                              <span className="text-lg font-semibold text-primary-600">
-                                {request.user.fullName.charAt(0)}
-                              </span>
+                            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center flex-shrink-0 text-white font-bold text-lg">
+                              {request.user?.fullName?.charAt(0) || 'U'}
                             </div>
                             <div className="flex-1">
                               <div className="flex items-center gap-2 mb-1">
-                                <h3 className="text-lg font-bold">{request.user.fullName}</h3>
-                                <Badge variant={getStatusColor(request.status)}>
+                                <h3 className="text-lg font-bold text-gray-900">{request.user?.fullName || 'Unknown User'}</h3>
+                                <span className={`px-3 py-1 rounded-lg text-xs font-semibold ${
+                                  request.status === 'pending' 
+                                    ? 'bg-yellow-100 text-yellow-700'
+                                    : request.status === 'accepted'
+                                    ? 'bg-green-100 text-green-700'
+                                    : 'bg-red-100 text-red-700'
+                                }`}>
                                   {request.status}
-                                </Badge>
+                                </span>
                               </div>
-                              <p className="text-sm text-dark-600 mb-2">
-                                @{request.user.username} • {request.user.institution || 'No institution'}
+                              <p className="text-sm text-gray-600 mb-2">
+                                @{request.user?.username || 'unknown'} • {request.user?.institution || 'No institution'}
                               </p>
-                              <p className="text-sm text-dark-600 mb-3">
+                              <p className="text-sm text-gray-600 mb-3">
                                 <strong>Team:</strong>{' '}
                                 <Link
                                   to={`/teams/${request.team._id}`}
-                                  className="text-primary-600 hover:underline"
+                                  className="text-purple-600 hover:text-purple-700 hover:underline font-medium"
                                 >
                                   {request.team.teamName}
                                 </Link>
                                 {' • '}
-                                <strong>Hackathon:</strong> {request.team.hackathon.title}
+                                <strong>Hackathon:</strong> {request.team.hackathon?.title || 'Unknown'}
                               </p>
                               {request.message && (
-                                <div className="p-3 bg-dark-50 rounded-lg mb-3">
-                                  <p className="text-sm text-dark-700">{request.message}</p>
+                                <div className="p-3 bg-gray-50 rounded-xl mb-3">
+                                  <p className="text-sm text-gray-700">{request.message}</p>
                                 </div>
                               )}
-                              <p className="text-xs text-dark-500">
+                              <p className="text-xs text-gray-500">
                                 Requested {format(new Date(request.createdAt), 'MMM dd, yyyy • HH:mm')}
                               </p>
                             </div>
@@ -237,42 +268,39 @@ export default function TeamRequests() {
 
                         {request.status === 'pending' && (
                           <div className="flex gap-3">
-                            <Button
-                              onClick={() => handleAcceptRequest(request._id)}
-                              loading={actionLoading}
-                              size="sm"
-                              icon={Check}
-                              variant="primary"
+                            <button
+                              onClick={() => handleAcceptRequest(request._id, request.team._id)}
+                              disabled={actionLoading}
+                              className="px-4 py-2 bg-gradient-to-r from-green-600 to-green-700 text-white rounded-xl font-semibold hover:shadow-lg transition-all disabled:opacity-50 flex items-center gap-2"
                             >
+                              <Check className="w-4 h-4" />
                               Accept
-                            </Button>
-                            <Button
-                              onClick={() => handleRejectRequest(request._id)}
-                              loading={actionLoading}
-                              size="sm"
-                              icon={X}
-                              variant="danger"
+                            </button>
+                            <button
+                              onClick={() => handleRejectRequest(request._id, request.team._id)}
+                              disabled={actionLoading}
+                              className="px-4 py-2 bg-red-600 text-white rounded-xl font-semibold hover:bg-red-700 transition-all disabled:opacity-50 flex items-center gap-2"
                             >
+                              <X className="w-4 h-4" />
                               Reject
-                            </Button>
-                            <Button
+                            </button>
+                            <button
                               onClick={() => viewRequestDetails(request)}
-                              size="sm"
-                              variant="ghost"
+                              className="px-4 py-2 border-2 border-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-50 transition-all"
                             >
                               View Profile
-                            </Button>
+                            </button>
                           </div>
                         )}
 
                         {request.status === 'rejected' && request.rejectionReason && (
-                          <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
+                          <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-xl">
                             <p className="text-sm text-red-800">
                               <strong>Rejection Reason:</strong> {request.rejectionReason}
                             </p>
                           </div>
                         )}
-                      </Card>
+                      </div>
                     </motion.div>
                   ))
                 )}
@@ -283,18 +311,19 @@ export default function TeamRequests() {
             {activeTab === 'sent' && (
               <div className="space-y-4">
                 {requests.sent.length === 0 ? (
-                  <Card>
-                    <div className="text-center py-12">
-                      <Users className="w-16 h-16 mx-auto mb-4 text-dark-400" />
-                      <h3 className="text-xl font-semibold mb-2">No requests sent</h3>
-                      <p className="text-dark-600 mb-6">
-                        You haven't sent any join requests yet
-                      </p>
-                      <Link to="/hackathons">
-                        <Button icon={UserPlus}>Browse Hackathons</Button>
-                      </Link>
-                    </div>
-                  </Card>
+                  <div className="bg-white rounded-3xl shadow-lg p-12 text-center border-2 border-gray-100">
+                    <Users className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+                    <h3 className="text-xl font-semibold mb-2 text-gray-900">No requests sent</h3>
+                    <p className="text-gray-600 mb-6">
+                      You haven't sent any join requests yet
+                    </p>
+                    <Link to="/hackathons">
+                      <button className="px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all flex items-center gap-2 mx-auto">
+                        <UserPlus className="w-5 h-5" />
+                        Browse Hackathons
+                      </button>
+                    </Link>
+                  </div>
                 ) : (
                   requests.sent.map((request) => (
                     <motion.div
@@ -302,32 +331,40 @@ export default function TeamRequests() {
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
                     >
-                      <Card>
+                      <div className="bg-white rounded-3xl shadow-lg p-6 border-2 border-gray-100">
                         <div className="flex items-start justify-between">
                           <div className="flex-1">
                             <div className="flex items-center gap-2 mb-2">
-                              <h3 className="text-lg font-bold">{request.team.teamName}</h3>
-                              <Badge variant={getStatusColor(request.status)}>
+                              <h3 className="text-lg font-bold text-gray-900">{request.team?.teamName || 'Unknown Team'}</h3>
+                              <span className={`px-3 py-1 rounded-lg text-xs font-semibold ${
+                                request.status === 'pending' 
+                                  ? 'bg-yellow-100 text-yellow-700'
+                                  : request.status === 'accepted'
+                                  ? 'bg-green-100 text-green-700'
+                                  : 'bg-red-100 text-red-700'
+                              }`}>
                                 {request.status}
-                              </Badge>
+                              </span>
                             </div>
-                            <p className="text-sm text-dark-600 mb-2">
-                              <strong>Hackathon:</strong> {request.team.hackathon.title}
+                            <p className="text-sm text-gray-600 mb-2">
+                              <strong>Hackathon:</strong> {request.team?.hackathon?.title || 'Unknown'}
                             </p>
-                            <p className="text-sm text-dark-600 mb-2">
-                              <strong>Team Leader:</strong> {request.team.leader.fullName}
-                            </p>
+                            {request.team?.leader && (
+                              <p className="text-sm text-gray-600 mb-2">
+                                <strong>Team Leader:</strong> {request.team.leader.fullName || request.team.leader}
+                              </p>
+                            )}
                             {request.message && (
-                              <div className="p-3 bg-dark-50 rounded-lg mb-3">
-                                <p className="text-sm text-dark-700">{request.message}</p>
+                              <div className="p-3 bg-gray-50 rounded-xl mb-3">
+                                <p className="text-sm text-gray-700">{request.message}</p>
                               </div>
                             )}
-                            <p className="text-xs text-dark-500 mb-3">
+                            <p className="text-xs text-gray-500 mb-3">
                               Sent {format(new Date(request.createdAt), 'MMM dd, yyyy • HH:mm')}
                             </p>
 
                             {request.status === 'pending' && (
-                              <div className="flex items-center gap-2 text-sm text-accent-700">
+                              <div className="flex items-center gap-2 text-sm text-blue-700">
                                 <Clock className="w-4 h-4" />
                                 Waiting for team leader's response
                               </div>
@@ -341,7 +378,7 @@ export default function TeamRequests() {
                             )}
 
                             {request.status === 'rejected' && (
-                              <div className="p-3 bg-red-50 border border-red-200 rounded-lg mt-2">
+                              <div className="p-3 bg-red-50 border border-red-200 rounded-xl mt-2">
                                 <div className="flex items-center gap-2 text-sm text-red-700 mb-1">
                                   <X className="w-4 h-4" />
                                   Request was rejected
@@ -355,26 +392,27 @@ export default function TeamRequests() {
                             )}
                           </div>
 
-                          {request.status === 'pending' && (
-                            <Button
-                              onClick={() => handleCancelRequest(request._id)}
-                              loading={actionLoading}
-                              size="sm"
-                              variant="outline"
-                            >
-                              Cancel
-                            </Button>
-                          )}
+                          <div className="flex flex-col gap-2 ml-4">
+                            {request.status === 'pending' && (
+                              <button
+                                onClick={() => handleCancelRequest(request._id)}
+                                disabled={actionLoading}
+                                className="px-4 py-2 border-2 border-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-50 transition-all disabled:opacity-50"
+                              >
+                                Cancel
+                              </button>
+                            )}
 
-                          {request.status === 'accepted' && (
-                            <Link to={`/teams/${request.team._id}`}>
-                              <Button size="sm" variant="primary">
-                                View Team
-                              </Button>
-                            </Link>
-                          )}
+                            {request.status === 'accepted' && (
+                              <Link to={`/teams/${request.team._id}`}>
+                                <button className="px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all">
+                                  View Team
+                                </button>
+                              </Link>
+                            )}
+                          </div>
                         </div>
-                      </Card>
+                      </div>
                     </motion.div>
                   ))
                 )}

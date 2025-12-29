@@ -8,18 +8,22 @@ import {
   XCircle,
   Upload,
   Award,
-  Settings as SettingsIcon,
+  Settings,
   UserPlus,
   UserMinus,
   ArrowLeft,
+  Link,
+  Search,
+  Copy,
+  Mail,
+  Clock,
+  CheckCircle2,
+  Crown,
+  Calendar,
+  Target,
 } from 'lucide-react';
 import { teamAPI } from '../services/api';
 import { useAuthStore } from '../store';
-import Card from '../components/ui/Card';
-import Badge from '../components/ui/Badge';
-import Button from '../components/ui/Button';
-import Input from '../components/ui/Input';
-import Modal from '../components/ui/Modal';
 
 export default function TeamDetail() {
   const { id } = useParams();
@@ -31,23 +35,48 @@ export default function TeamDetail() {
   const [activeTab, setActiveTab] = useState('overview');
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [showAddMemberModal, setShowAddMemberModal] = useState(false);
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteMethod, setInviteMethod] = useState('search');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [inviteLink, setInviteLink] = useState('');
+  const [pendingMembers, setPendingMembers] = useState([]);
   const [submissionData, setSubmissionData] = useState({
     roundId: '',
     projectLink: '',
     videoLink: '',
     description: '',
   });
-  const [newMemberEmail, setNewMemberEmail] = useState('');
 
   useEffect(() => {
     fetchTeam();
   }, [id]);
 
+  useEffect(() => {
+    if (team) {
+      setInviteLink(`${window.location.origin}/teams/${team._id}/join`);
+    }
+  }, [team]);
+
   const fetchTeam = async () => {
     try {
       setLoading(true);
-      const response = await teamAPI.getById(id);
-      setTeam(response.data.team);
+      const teamResponse = await teamAPI.getById(id);
+      setTeam(teamResponse.data.team);
+      
+      // Fetch pending members if user is team leader
+      const isLeader = teamResponse.data.team?.leader === user?.id || teamResponse.data.team?.leader?._id === user?.id;
+      if (isLeader) {
+        try {
+          const pendingResponse = await teamAPI.getPendingMembers(id);
+          setPendingMembers(pendingResponse.data.pendingMembers || []);
+        } catch (error) {
+          setPendingMembers([]);
+        }
+      } else {
+        setPendingMembers([]);
+      }
     } catch (error) {
       console.error('Failed to fetch team:', error);
       toast.error('Failed to load team');
@@ -57,7 +86,129 @@ export default function TeamDetail() {
   };
 
   const isTeamLead = () => {
-    return team?.leader === user?._id || team?.leader?._id === user?._id;
+    return team?.leader === user.id || team?.leader?._id === user.id;
+  };
+
+  const handleSearchUsers = async () => {
+    if (!searchQuery || searchQuery.length < 2) {
+      toast.error('Please enter at least 2 characters');
+      return;
+    }
+
+    try {
+      setSearching(true);
+      const response = await teamAPI.searchUsersForTeam(team.hackathon._id, searchQuery, team._id);
+      console.log('Raw API response (invite search):', response.data);
+      
+      // Filter to only show users with student role (or no roles set, defaulting to student)
+      const students = (response.data.users || []).filter(user => {
+        // If roles array exists and is not empty, check if it includes 'student'
+        // If roles is empty/undefined, assume student (default behavior)
+        if (!user.roles || user.roles.length === 0) {
+          return true; // Default to student if no roles set
+        }
+        return user.roles.includes('student');
+      });
+      console.log('Filtered students (invite search):', students);
+      setSearchResults(students);
+    } catch (error) {
+      console.error('Search failed:', error);
+      toast.error('Failed to search users');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleInviteUser = async (userId) => {
+    try {
+      await teamAPI.sendJoinRequest(team._id, { userId });
+      toast.success('Join request sent successfully!');
+      // Update search results to show invite sent status
+      setSearchResults(searchResults.map(user => 
+        user._id === userId ? { ...user, hasPendingRequest: true } : user
+      ));
+      // Refresh pending members
+      if (isTeamLead()) {
+        const pendingResponse = await teamAPI.getPendingMembers(team._id);
+        setPendingMembers(pendingResponse.data.pendingMembers || []);
+      }
+    } catch (error) {
+      console.error('Failed to send invitation:', error);
+      toast.error(error.response?.data?.message || 'Failed to send invitation');
+    }
+  };
+
+  const handleCancelRequest = async (requestId) => {
+    try {
+      await teamAPI.cancelJoinRequest(team._id, requestId);
+      toast.success('Request cancelled successfully!');
+      fetchTeam();
+    } catch (error) {
+      console.error('Failed to cancel request:', error);
+      toast.error(error.response?.data?.message || 'Failed to cancel request');
+    }
+  };
+
+  const handleLeaveTeam = async () => {
+    if (!window.confirm('Are you sure you want to leave this team? This action cannot be undone.')) return;
+    
+    try {
+      await teamAPI.leaveTeam(team._id);
+      toast.success('You have left the team successfully');
+      navigate('/dashboard');
+    } catch (error) {
+      console.error('Failed to leave team:', error);
+      toast.error(error.response?.data?.message || 'Failed to leave team');
+    }
+  };
+
+  const handleInviteSearch = async () => {
+    if (!searchQuery || searchQuery.length < 2) {
+      toast.error('Please enter at least 2 characters');
+      return;
+    }
+
+    try {
+      setSearching(true);
+      const response = await teamAPI.searchUsersForTeam(team.hackathon._id, searchQuery, team._id);
+      console.log('Raw API response:', response.data);
+      console.log('All users from API:', response.data.users);
+      
+      // Filter to only show users with student role (or no roles set, defaulting to student)
+      const students = (response.data.users || []).filter(user => {
+        // If roles array exists and is not empty, check if it includes 'student'
+        // If roles is empty/undefined, assume student (default behavior)
+        if (!user.roles || user.roles.length === 0) {
+          return true; // Default to student if no roles set
+        }
+        return user.roles.includes('student');
+      });
+      console.log('Filtered students:', students);
+      setSearchResults(students);
+    } catch (error) {
+      console.error('Search failed:', error);
+      toast.error('Failed to search users');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(inviteLink);
+    toast.success('Invite link copied to clipboard!');
+  };
+
+  const handleRemoveMember = async (memberId) => {
+    if (!window.confirm('Are you sure you want to remove this member?')) return;
+    
+    try {
+      await teamAPI.removeMember(team._id, memberId);
+      toast.success('Member removed successfully!');
+      fetchTeam();
+    } catch (error) {
+      console.error('Failed to remove member:', error);
+      toast.error(error.response?.data?.message || 'Failed to remove member');
+    }
   };
 
   const handleSubmitProject = async (e) => {
@@ -74,37 +225,10 @@ export default function TeamDetail() {
     }
   };
 
-  const handleAddMember = async (e) => {
-    e.preventDefault();
-    try {
-      await teamAPI.addMember(team._id, { emailOrUsername: newMemberEmail });
-      toast.success('Member added successfully!');
-      setShowAddMemberModal(false);
-      setNewMemberEmail('');
-      fetchTeam();
-    } catch (error) {
-      console.error('Failed to add member:', error);
-      toast.error(error.response?.data?.message || 'Failed to add member');
-    }
-  };
-
-  const handleRemoveMember = async (memberId) => {
-    if (!window.confirm('Are you sure you want to remove this member?')) return;
-    
-    try {
-      await teamAPI.removeMember(team._id, memberId);
-      toast.success('Member removed successfully!');
-      fetchTeam();
-    } catch (error) {
-      console.error('Failed to remove member:', error);
-      toast.error(error.response?.data?.message || 'Failed to remove member');
-    }
-  };
-
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-red-600"></div>
+      <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-blue-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
       </div>
     );
   }
@@ -116,53 +240,65 @@ export default function TeamDetail() {
   ];
 
   if (isTeamLead()) {
-    tabs.push({ id: 'settings', label: 'Settings', icon: SettingsIcon });
+    tabs.push({ id: 'settings', label: 'Settings', icon: Settings });
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12">
+    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-blue-50 py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="mb-8">
-          <Button
-            variant="outline"
-            icon={ArrowLeft}
+          <button
             onClick={() => navigate(-1)}
-            className="mb-4"
+            className="mb-4 flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors"
           >
-            Back
-          </Button>
-          <div className="flex justify-between items-start">
-            <div>
-              <h1 className="text-4xl font-bold text-gray-900 mb-2">{team.name}</h1>
-              <p className="text-gray-600">{team.hackathon?.title}</p>
-            </div>
-            <div className="flex gap-2">
-              <Badge variant={team.status === 'approved' ? 'success' : 'warning'}>
-                {team.status}
-              </Badge>
-              {team.checkIn?.status === 'checked-in' && (
-                <Badge variant="success">
-                  <CheckCircle className="w-3 h-3 mr-1" /> Checked In
-                </Badge>
-              )}
+            <ArrowLeft className="w-5 h-5" />
+            <span className="font-medium">Back</span>
+          </button>
+          
+          <div className="bg-white rounded-3xl shadow-lg p-8 border-2 border-gray-100">
+            <div className="flex justify-between items-start">
+              <div>
+                <h1 className="text-4xl font-bold text-gray-900 mb-2 tracking-tight">{team.teamName}</h1>
+                <p className="text-gray-600 flex items-center gap-2">
+                  <Calendar className="w-4 h-4" />
+                  {team.hackathon?.title}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <span className={`px-4 py-2 rounded-xl font-semibold ${
+                  team.registrationStatus === 'approved' 
+                    ? 'bg-green-100 text-green-700'
+                    : team.registrationStatus === 'pending'
+                    ? 'bg-yellow-100 text-yellow-700'
+                    : 'bg-red-100 text-red-700'
+                }`}>
+                  {team.registrationStatus}
+                </span>
+                {team.checkIn?.isCheckedIn && (
+                  <span className="px-4 py-2 rounded-xl font-semibold bg-blue-100 text-blue-700 flex items-center gap-1">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Checked In
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
 
         {/* Tabs */}
-        <div className="border-b border-gray-200 mb-6">
-          <nav className="flex gap-8">
+        <div className="mb-6 bg-white rounded-2xl shadow-sm border-2 border-gray-100 p-2">
+          <nav className="flex gap-2">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               return (
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`py-4 px-2 border-b-2 font-medium flex items-center gap-2 ${
+                  className={`flex-1 py-3 px-4 rounded-xl font-semibold flex items-center justify-center gap-2 transition-all ${
                     activeTab === tab.id
-                      ? 'border-red-600 text-red-600'
-                      : 'border-transparent text-gray-500 hover:text-gray-700'
+                      ? 'bg-gradient-to-r from-purple-600 to-blue-600 text-white shadow-lg'
+                      : 'text-gray-600 hover:bg-gray-50'
                   }`}
                 >
                   <Icon className="w-5 h-5" />
@@ -175,51 +311,216 @@ export default function TeamDetail() {
 
         {/* Tab Content */}
         {activeTab === 'overview' && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Card className="md:col-span-2 p-6">
-              <h2 className="text-2xl font-bold mb-4">Team Members</h2>
-              <div className="space-y-3">
-                {team.members?.map((member) => (
-                  <div key={member._id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <div>
-                      <div className="font-medium">{member.user?.fullName || member.fullName}</div>
-                      <div className="text-sm text-gray-500">{member.user?.email || member.email}</div>
-                      {member.role === 'leader' && (
-                        <Badge variant="info" className="mt-1">Team Lead</Badge>
-                      )}
-                    </div>
-                    {member.checkIn?.status === 'checked-in' && (
-                      <CheckCircle className="w-5 h-5 text-green-600" />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="lg:col-span-2 space-y-6">
+              {/* Team Members Card */}
+              <div className="bg-white rounded-3xl shadow-lg p-8 border-2 border-gray-100">
+                <div className="flex justify-between items-center mb-6">
+                  <div className="flex items-center gap-3">
+                    <h2 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+                      <Users className="w-7 h-7 text-purple-600" />
+                      Team Members
+                    </h2>
+                    {isTeamLead() && pendingMembers.length > 0 && (
+                      <span className="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full text-sm font-semibold flex items-center gap-1">
+                        <Clock className="w-4 h-4" />
+                        {pendingMembers.length} Pending
+                      </span>
                     )}
                   </div>
-                ))}
-              </div>
-            </Card>
+                  {isTeamLead() && (
+                    <button
+                      onClick={() => setShowInviteModal(true)}
+                      className="px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all flex items-center gap-2"
+                    >
+                      <Search className="w-5 h-5" />
+                      Invite Users
+                    </button>
+                  )}
+                </div>
+                
+                <div className="space-y-3">
+                  {/* Active Members */}
+                  {team.members?.filter(m => m.status === 'active').map((member) => {
+                    const isCurrentUser = member.user?._id === user?.id || member.user === user?.id;
+                    return (
+                      <div key={member._id} className="flex items-center justify-between p-5 bg-gradient-to-r from-purple-50 to-blue-50 rounded-2xl border-2 border-gray-100 hover:border-purple-200 transition-all">
+                        <div className="flex items-center gap-4">
+                          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold text-lg">
+                            {(member.user?.fullName || member.fullName)?.charAt(0)}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-gray-900">
+                                {member.user?.fullName || member.fullName}
+                              </span>
+                              {member.role === 'leader' && (
+                                <Crown className="w-4 h-4 text-yellow-500" />
+                              )}
+                            </div>
+                            <div className="text-sm text-gray-600">{member.user?.email || member.email}</div>
+                            <div className="flex items-center gap-2 mt-1">
+                              {member.role === 'leader' && (
+                                <span className="inline-block px-2 py-0.5 bg-yellow-100 text-yellow-700 text-xs font-semibold rounded-lg">
+                                  Team Lead
+                                </span>
+                              )}
+                              {member.checkIn?.isCheckedIn && (
+                                <span className="inline-block px-2 py-0.5 bg-green-100 text-green-700 text-xs font-semibold rounded-lg flex items-center gap-1">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Checked In
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        
+                        <div className="flex items-center gap-3">
+                          {isTeamLead() && member.role !== 'leader' && (
+                            <button
+                              onClick={() => handleRemoveMember(member._id)}
+                              className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                              title="Remove member"
+                            >
+                              <UserMinus className="w-4 h-4" />
+                            </button>
+                          )}
+                          {!isTeamLead() && isCurrentUser && (
+                            <button
+                              onClick={handleLeaveTeam}
+                              className="px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors font-semibold text-sm"
+                            >
+                              Leave Team
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
 
+                  {/* Pending Members (Waiting for Approval) */}
+                  {isTeamLead() && pendingMembers.length > 0 && (
+                    <>
+                      <div className="mt-6 pt-6 border-t-2 border-gray-200">
+                        <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+                          <Clock className="w-5 h-5 text-yellow-600" />
+                          Waiting for Approval ({pendingMembers.length})
+                        </h3>
+                        {pendingMembers.map((request) => (
+                          <div key={request._id} className="flex items-center justify-between p-5 bg-gradient-to-r from-yellow-50 to-orange-50 rounded-2xl border-2 border-yellow-200 hover:border-yellow-300 transition-all mb-3">
+                            <div className="flex items-center gap-4">
+                              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-yellow-500 to-orange-500 flex items-center justify-center text-white font-bold text-lg">
+                                {request.user?.fullName?.charAt(0) || 'U'}
+                              </div>
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-semibold text-gray-900">
+                                    {request.user?.fullName}
+                                  </span>
+                                  <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 text-xs font-semibold rounded-lg">
+                                    Pending
+                                  </span>
+                                </div>
+                                <div className="text-sm text-gray-600">@{request.user?.username}</div>
+                                <div className="text-sm text-gray-500">{request.user?.email}</div>
+                                <div className="text-xs text-gray-500 mt-1">
+                                  Invited {new Date(request.createdAt).toLocaleDateString()}
+                                </div>
+                              </div>
+                            </div>
+                            
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => handleCancelRequest(request._id)}
+                                className="px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors font-semibold text-sm"
+                                title="Cancel request"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+                
+                {/* Action Buttons Below Members List */}
+                <div className="mt-6 pt-6 border-t border-gray-200 space-y-3">
+                  {isTeamLead() && (
+                    <button
+                      onClick={() => setShowInviteModal(true)}
+                      className="w-full px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all flex items-center justify-center gap-2"
+                    >
+                      <Search className="w-5 h-5" />
+                      Search & Invite Users
+                    </button>
+                  )}
+                  {!isTeamLead() && team.members?.some(m => (m.user?._id === user?.id || m.user === user?.id) && m.status === 'active') && (
+                    <button
+                      onClick={handleLeaveTeam}
+                      className="w-full px-6 py-3 border-2 border-red-300 text-red-600 rounded-xl font-semibold hover:bg-red-50 transition-all flex items-center justify-center gap-2"
+                    >
+                      <UserMinus className="w-5 h-5" />
+                      Leave Team
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Sidebar */}
             <div className="space-y-6">
-              <Card className="p-6">
-                <h3 className="text-lg font-semibold mb-4">Team Info</h3>
-                <div className="space-y-3 text-sm">
-                  <div>
-                    <span className="text-gray-600">Project:</span>
-                    <p className="font-medium">{team.projectTitle || 'Not specified'}</p>
+              {/* Send Request Card */}
+              {isTeamLead() && (
+                <div className="bg-white rounded-3xl shadow-lg p-6 border-2 border-gray-100">
+                  <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+                    <UserPlus className="w-5 h-5 text-purple-600" />
+                    Invite Members
+                  </h3>
+                  <p className="text-sm text-gray-600 mb-4">
+                    Search for students and send them invitations to join your team
+                  </p>
+                  <button
+                    onClick={() => setShowInviteModal(true)}
+                    className="w-full px-4 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all flex items-center justify-center gap-2"
+                  >
+                    <Search className="w-5 h-5" />
+                    Search & Invite Users
+                  </button>
+                </div>
+               )}
+
+              <div className="bg-white rounded-3xl shadow-lg p-6 border-2 border-gray-100">
+                <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+                  <Target className="w-5 h-5 text-purple-600" />
+                  Team Info
+                </h3>
+                <div className="space-y-4 text-sm">
+                  <div className="p-3 bg-gray-50 rounded-xl">
+                    <span className="text-gray-600 block mb-1">Project</span>
+                    <p className="font-semibold text-gray-900">{team.projectTitle || 'Not specified'}</p>
                   </div>
-                  <div>
-                    <span className="text-gray-600">Table Number:</span>
-                    <p className="font-medium">{team.tableNumber || 'Not assigned'}</p>
+                  <div className="p-3 bg-gray-50 rounded-xl">
+                    <span className="text-gray-600 block mb-1">Table Number</span>
+                    <p className="font-semibold text-gray-900">{team.tableNumber || 'Not assigned'}</p>
                   </div>
-                  <div>
-                    <span className="text-gray-600">Team Number:</span>
-                    <p className="font-medium">{team.teamNumber || 'Not assigned'}</p>
+                  <div className="p-3 bg-gray-50 rounded-xl">
+                    <span className="text-gray-600 block mb-1">Team Number</span>
+                    <p className="font-semibold text-gray-900">{team.teamNumber || 'Not assigned'}</p>
                   </div>
-                  <div>
-                    <span className="text-gray-600">Payment:</span>
-                    <Badge variant={team.paymentStatus === 'completed' ? 'success' : 'secondary'}>
-                      {team.paymentStatus || 'Pending'}
-                    </Badge>
+                  <div className="p-3 bg-gray-50 rounded-xl">
+                    <span className="text-gray-600 block mb-1">Payment Status</span>
+                    <span className={`inline-block px-3 py-1 rounded-lg font-semibold ${
+                      team.payment?.status === 'completed' 
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-yellow-100 text-yellow-700'
+                    }`}>
+                      {team.payment?.status || 'Pending'}
+                    </span>
                   </div>
                 </div>
-              </Card>
+              </div>
             </div>
           </div>
         )}
@@ -227,54 +528,52 @@ export default function TeamDetail() {
         {activeTab === 'submissions' && (
           <div className="space-y-6">
             {isTeamLead() && (
-              <Button icon={Upload} onClick={() => setShowSubmitModal(true)}>
+              <button
+                onClick={() => setShowSubmitModal(true)}
+                className="px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all flex items-center gap-2"
+              >
+                <Upload className="w-5 h-5" />
                 Submit Project
-              </Button>
+              </button>
             )}
             
             <div className="grid gap-4">
               {team.submissions?.map((submission, index) => (
-                <Card key={index} className="p-6">
+                <div key={index} className="bg-white rounded-3xl shadow-lg p-6 border-2 border-gray-100">
                   <div className="flex justify-between items-start mb-4">
                     <div>
-                      <h3 className="text-lg font-semibold">{submission.round?.name}</h3>
-                      <p className="text-sm text-gray-500">
+                      <h3 className="text-lg font-bold text-gray-900">{submission.round?.name}</h3>
+                      <p className="text-sm text-gray-500 flex items-center gap-1 mt-1">
+                        <Clock className="w-4 h-4" />
                         Submitted {format(new Date(submission.submittedAt), 'MMM dd, yyyy HH:mm')}
                       </p>
                     </div>
-                    <Badge variant="success">Submitted</Badge>
+                    <span className="px-4 py-2 bg-green-100 text-green-700 rounded-xl font-semibold">
+                      Submitted
+                    </span>
                   </div>
                   <div className="space-y-2 text-sm">
                     {submission.projectLink && (
-                      <div>
-                        <span className="text-gray-600">Project Link:</span>
-                        <a href={submission.projectLink} target="_blank" rel="noopener noreferrer" className="text-red-600 ml-2">
-                          View Project
-                        </a>
-                      </div>
-                    )}
-                    {submission.videoLink && (
-                      <div>
-                        <span className="text-gray-600">Video Link:</span>
-                        <a href={submission.videoLink} target="_blank" rel="noopener noreferrer" className="text-red-600 ml-2">
-                          Watch Video
-                        </a>
-                      </div>
+                      <a href={submission.projectLink} target="_blank" rel="noopener noreferrer" 
+                         className="flex items-center gap-2 text-purple-600 hover:text-purple-700 font-medium">
+                        <Link className="w-4 h-4" />
+                        View Project
+                      </a>
                     )}
                     {submission.description && (
-                      <div>
-                        <span className="text-gray-600">Description:</span>
-                        <p className="mt-1">{submission.description}</p>
+                      <div className="mt-3 p-3 bg-gray-50 rounded-xl">
+                        <span className="text-gray-600 font-semibold">Description:</span>
+                        <p className="mt-1 text-gray-700">{submission.description}</p>
                       </div>
                     )}
                   </div>
-                </Card>
+                </div>
               ))}
-              {!team.submissions || team.submissions.length === 0 && (
-                <Card className="p-12 text-center">
+              {(!team.submissions || team.submissions.length === 0) && (
+                <div className="bg-white rounded-3xl shadow-lg p-12 text-center border-2 border-gray-100">
                   <Upload className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-600">No submissions yet</p>
-                </Card>
+                  <p className="text-gray-600 font-medium">No submissions yet</p>
+                </div>
               )}
             </div>
           </div>
@@ -283,153 +582,384 @@ export default function TeamDetail() {
         {activeTab === 'scores' && (
           <div className="space-y-4">
             {team.scores?.map((score, index) => (
-              <Card key={index} className="p-6">
+              <div key={index} className="bg-white rounded-3xl shadow-lg p-6 border-2 border-gray-100">
                 <div className="flex justify-between items-start mb-4">
                   <div>
-                    <h3 className="text-lg font-semibold">{score.round?.name}</h3>
+                    <h3 className="text-lg font-bold text-gray-900">{score.round?.name}</h3>
                     <p className="text-sm text-gray-500">Judge: {score.judge?.fullName}</p>
                   </div>
-                  <div className="text-2xl font-bold text-red-600">{score.totalScore}</div>
+                  <div className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-blue-600 text-transparent bg-clip-text">
+                    {score.totalScore}
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 mb-4">
                   {score.criteriaScores?.map((cs, idx) => (
-                    <div key={idx} className="flex justify-between p-2 bg-gray-50 rounded">
-                      <span className="text-sm">{cs.criteriaName}</span>
-                      <span className="font-semibold">{cs.score}</span>
+                    <div key={idx} className="flex justify-between p-3 bg-gray-50 rounded-xl">
+                      <span className="text-sm font-medium">{cs.criteriaName}</span>
+                      <span className="font-bold text-purple-600">{cs.score}</span>
                     </div>
                   ))}
                 </div>
-                {score.remarks && (
-                  <div className="text-sm">
-                    <span className="font-semibold">Remarks:</span>
-                    <p className="mt-1">{score.remarks}</p>
-                  </div>
-                )}
                 {score.feedback && (
-                  <div className="text-sm mt-3">
-                    <span className="font-semibold">Feedback:</span>
-                    <p className="mt-1">{score.feedback}</p>
+                  <div className="p-3 bg-blue-50 rounded-xl border border-blue-200">
+                    <span className="font-semibold text-blue-900">Feedback:</span>
+                    <p className="mt-1 text-blue-800">{score.feedback}</p>
                   </div>
                 )}
-              </Card>
+              </div>
             ))}
-            {!team.scores || team.scores.length === 0 && (
-              <Card className="p-12 text-center">
+            {(!team.scores || team.scores.length === 0) && (
+              <div className="bg-white rounded-3xl shadow-lg p-12 text-center border-2 border-gray-100">
                 <Award className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-                <p className="text-gray-600">No scores yet</p>
-              </Card>
+                <p className="text-gray-600 font-medium">No scores yet</p>
+              </div>
             )}
           </div>
         )}
 
-        {activeTab === 'settings' && isTeamLead() && (
-          <div className="space-y-6">
-            <Card className="p-6">
-              <h3 className="text-lg font-semibold mb-4">Team Management</h3>
-              <div className="space-y-4">
-                <Button icon={UserPlus} onClick={() => setShowAddMemberModal(true)}>
-                  Add Member
-                </Button>
-                
+        {/* Add Member Modal */}
+        {showAddMemberModal && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl">
+              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
                 <div>
-                  <h4 className="font-semibold mb-2">Current Members:</h4>
-                  <div className="space-y-2">
-                    {team.members?.map((member) => (
-                      <div key={member._id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                        <div>
-                          <div className="font-medium">{member.user?.fullName || member.fullName}</div>
-                          <div className="text-sm text-gray-500">{member.role}</div>
-                        </div>
-                        {member.role !== 'leader' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            icon={UserMinus}
-                            onClick={() => handleRemoveMember(member._id)}
-                          >
-                            Remove
-                          </Button>
-                        )}
+                  <h2 className="text-2xl font-bold text-gray-900">Send Join Request</h2>
+                  <p className="text-sm text-gray-600 mt-1">Search for students and invite them to join your team</p>
+                </div>
+                <button
+                  onClick={() => {
+                    setShowAddMemberModal(false);
+                    setSearchQuery('');
+                    setSearchResults([]);
+                    setInviteMethod('search');
+                  }}
+                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  <XCircle className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-6">
+                <div className="flex gap-2 mb-6">
+                  <button
+                    onClick={() => setInviteMethod('search')}
+                    className={`flex-1 py-3 px-4 rounded-xl font-semibold transition-all ${
+                      inviteMethod === 'search'
+                        ? 'bg-gradient-to-r from-purple-600 to-blue-600 text-white'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    <Search className="w-5 h-5 inline-block mr-2" />
+                    Search User
+                  </button>
+                  <button
+                    onClick={() => setInviteMethod('link')}
+                    className={`flex-1 py-3 px-4 rounded-xl font-semibold transition-all ${
+                      inviteMethod === 'link'
+                        ? 'bg-gradient-to-r from-purple-600 to-blue-600 text-white'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    <Link className="w-5 h-5 inline-block mr-2" />
+                    Invite Link
+                  </button>
+                </div>
+
+                {inviteMethod === 'search' ? (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        Search for Students
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          onKeyPress={(e) => e.key === 'Enter' && handleSearchUsers()}
+                          placeholder="Search by name, username, or email..."
+                          className="flex-1 px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        />
+                        <button
+                          onClick={handleSearchUsers}
+                          disabled={searching || !searchQuery || searchQuery.length < 2}
+                          className="px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                        >
+                          <Search className="w-5 h-5" />
+                          {searching ? 'Searching...' : 'Search'}
+                        </button>
                       </div>
-                    ))}
+                      <p className="text-xs text-gray-500 mt-2">
+                        Enter at least 2 characters to search. Only students will be shown in results.
+                      </p>
+                    </div>
+
+                    {searchResults.length > 0 && (
+                      <div>
+                        <p className="text-sm font-semibold text-gray-700 mb-3">
+                          Found {searchResults.length} student{searchResults.length !== 1 ? 's' : ''}
+                        </p>
+                        <div className="space-y-2 max-h-96 overflow-y-auto">
+                          {searchResults.map((user) => (
+                            <div key={user._id} className={`flex items-center justify-between p-4 rounded-xl border-2 transition-all ${
+                              user.hasPendingRequest 
+                                ? 'bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200' 
+                                : 'bg-gradient-to-r from-purple-50 to-blue-50 border-gray-100 hover:border-purple-300'
+                            }`}>
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold">
+                                  {user.fullName?.charAt(0) || 'U'}
+                                </div>
+                                <div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-semibold text-gray-900">{user.fullName}</span>
+                                    {user.hasPendingRequest && (
+                                      <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg flex items-center gap-1">
+                                        <Mail className="w-3 h-3" />
+                                        Invite Sent
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-sm text-gray-600">@{user.username}</div>
+                                  <div className="text-sm text-gray-500">{user.email}</div>
+                                </div>
+                              </div>
+                              {user.hasPendingRequest ? (
+                                <div className="px-4 py-2 bg-gray-200 text-gray-600 rounded-xl font-semibold flex items-center gap-2 cursor-not-allowed">
+                                  <CheckCircle className="w-4 h-4" />
+                                  Invite Sent
+                                </div>
+                              ) : (
+                                <button
+                                  onClick={() => handleInviteUser(user._id)}
+                                  className="px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all flex items-center gap-2"
+                                >
+                                  <Mail className="w-4 h-4" />
+                                  Invite
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {searchQuery && searchQuery.length >= 2 && !searching && searchResults.length === 0 && (
+                      <div className="text-center py-8">
+                        <Users className="w-12 h-12 text-gray-400 mx-auto mb-2" />
+                        <p className="text-gray-600">No students found matching your search</p>
+                      </div>
+                    )}
                   </div>
+                ) : (
+                  <div className="space-y-4">
+                    <p className="text-gray-600">Share this link with users to invite them to your team:</p>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={inviteLink}
+                        readOnly
+                        className="flex-1 px-4 py-3 border-2 border-gray-200 rounded-xl bg-gray-50"
+                      />
+                      <button
+                        onClick={handleCopyLink}
+                        className="px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all flex items-center gap-2"
+                      >
+                        <Copy className="w-4 h-4" />
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Invite Users Modal */}
+        {showInviteModal && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+                <div>
+                  <h2 className="text-2xl font-bold text-gray-900">Invite Users to Team</h2>
+                  <p className="text-sm text-gray-600 mt-1">Search for students and send them join requests</p>
+                </div>
+                <button
+                  onClick={() => {
+                    setShowInviteModal(false);
+                    setSearchQuery('');
+                    setSearchResults([]);
+                  }}
+                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  <XCircle className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-6 flex-1 overflow-y-auto">
+                <div className="space-y-4">
+                  {/* Search Bar */}
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      Search Students
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyPress={(e) => e.key === 'Enter' && handleInviteSearch()}
+                        placeholder="Search by name, username, or email..."
+                        className="flex-1 px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                      />
+                      <button
+                        onClick={handleInviteSearch}
+                        disabled={searching || !searchQuery || searchQuery.length < 2}
+                        className="px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                      >
+                        <Search className="w-5 h-5" />
+                        {searching ? 'Searching...' : 'Search'}
+                      </button>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2">
+                      Enter at least 2 characters to search. Only students will be shown.
+                    </p>
+                  </div>
+
+                  {/* Search Results */}
+                  {searchResults.length > 0 && (
+                    <div>
+                      <p className="text-sm font-semibold text-gray-700 mb-3">
+                        Found {searchResults.length} student{searchResults.length !== 1 ? 's' : ''}
+                      </p>
+                      <div className="space-y-3 max-h-96 overflow-y-auto">
+                        {searchResults.map((user) => (
+                          <div key={user._id} className="flex items-center justify-between p-4 bg-gradient-to-r from-purple-50 to-blue-50 rounded-xl border-2 border-gray-100 hover:border-purple-300 transition-all">
+                            <div className="flex items-center gap-3">
+                              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold text-lg flex-shrink-0">
+                                {user.fullName?.charAt(0) || 'U'}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-gray-900">{user.fullName}</div>
+                                <div className="text-sm text-gray-600">@{user.username}</div>
+                                <div className="text-sm text-gray-500">{user.email}</div>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => handleInviteUser(user._id)}
+                              className="px-5 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all flex items-center gap-2 whitespace-nowrap"
+                            >
+                              <Mail className="w-4 h-4" />
+                              Invite
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Empty State */}
+                  {searchQuery && searchQuery.length >= 2 && !searching && searchResults.length === 0 && (
+                    <div className="text-center py-12">
+                      <Users className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                      <p className="text-gray-600 font-medium">No students found</p>
+                      <p className="text-sm text-gray-500 mt-1">Try a different search term</p>
+                    </div>
+                  )}
+
+                  {/* Initial State */}
+                  {!searchQuery && searchResults.length === 0 && (
+                    <div className="text-center py-12">
+                      <Search className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                      <p className="text-gray-600 font-medium">Search for students to invite</p>
+                      <p className="text-sm text-gray-500 mt-1">Enter a name, username, or email to get started</p>
+                    </div>
+                  )}
                 </div>
               </div>
-            </Card>
+            </div>
           </div>
         )}
 
         {/* Submit Modal */}
-        <Modal
-          isOpen={showSubmitModal}
-          onClose={() => setShowSubmitModal(false)}
-          title="Submit Project"
-        >
-          <form onSubmit={handleSubmitProject} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Round *</label>
-              <select
-                value={submissionData.roundId}
-                onChange={(e) => setSubmissionData({ ...submissionData, roundId: e.target.value })}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg"
-                required
-              >
-                <option value="">Select a round</option>
-                {team.hackathon?.rounds?.map((round) => (
-                  <option key={round._id} value={round._id}>{round.name}</option>
-                ))}
-              </select>
-            </div>
-            <Input
-              label="Project Link *"
-              value={submissionData.projectLink}
-              onChange={(e) => setSubmissionData({ ...submissionData, projectLink: e.target.value })}
-              required
-            />
-            <Input
-              label="Video Link (optional)"
-              value={submissionData.videoLink}
-              onChange={(e) => setSubmissionData({ ...submissionData, videoLink: e.target.value })}
-            />
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Description</label>
-              <textarea
-                value={submissionData.description}
-                onChange={(e) => setSubmissionData({ ...submissionData, description: e.target.value })}
-                rows={4}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg"
-              />
-            </div>
-            <div className="flex gap-4 justify-end">
-              <Button type="button" variant="outline" onClick={() => setShowSubmitModal(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">Submit</Button>
-            </div>
-          </form>
-        </Modal>
+        {showSubmitModal && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl">
+              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+                <h2 className="text-2xl font-bold text-gray-900">Submit Project</h2>
+                <button
+                  onClick={() => setShowSubmitModal(false)}
+                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  <XCircle className="w-5 h-5" />
+                </button>
+              </div>
 
-        {/* Add Member Modal */}
-        <Modal
-          isOpen={showAddMemberModal}
-          onClose={() => setShowAddMemberModal(false)}
-          title="Add Team Member"
-        >
-          <form onSubmit={handleAddMember} className="space-y-4">
-            <Input
-              label="Email or Username *"
-              value={newMemberEmail}
-              onChange={(e) => setNewMemberEmail(e.target.value)}
-              required
-            />
-            <div className="flex gap-4 justify-end">
-              <Button type="button" variant="outline" onClick={() => setShowAddMemberModal(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">Add Member</Button>
+              <div className="p-6 space-y-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Round *</label>
+                  <select
+                    value={submissionData.roundId}
+                    onChange={(e) => setSubmissionData({ ...submissionData, roundId: e.target.value })}
+                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                  >
+                    <option value="">Select a round</option>
+                    {team.hackathon?.rounds?.map((round) => (
+                      <option key={round._id} value={round._id}>{round.name}</option>
+                    ))}
+                  </select>
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Project Link *</label>
+                  <input
+                    type="url"
+                    value={submissionData.projectLink}
+                    onChange={(e) => setSubmissionData({ ...submissionData, projectLink: e.target.value })}
+                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Video Link (optional)</label>
+                  <input
+                    type="url"
+                    value={submissionData.videoLink}
+                    onChange={(e) => setSubmissionData({ ...submissionData, videoLink: e.target.value })}
+                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Description</label>
+                  <textarea
+                    value={submissionData.description}
+                    onChange={(e) => setSubmissionData({ ...submissionData, description: e.target.value })}
+                    rows={4}
+                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                  />
+                </div>
+
+                <div className="flex gap-4 justify-end pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowSubmitModal(false)}
+                    className="px-6 py-3 border-2 border-gray-200 text-gray-700 rounded-xl font-semibold hover:bg-gray-50 transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSubmitProject}
+                    className="px-6 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all"
+                  >
+                    Submit
+                  </button>
+                </div>
+              </div>
             </div>
-          </form>
-        </Modal>
+          </div>
+        )}
       </div>
     </div>
   );

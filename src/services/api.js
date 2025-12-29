@@ -32,9 +32,10 @@ api.interceptors.response.use(
       window.location.href = '/login';
       toast.error('Session expired. Please login again.');
     } else if (error.response?.data?.message) {
-      toast.error(error.response.data.message);
-    } else {
-      toast.error('An error occurred. Please try again.');
+      // Don't show toast here, let the component handle it
+      console.error('API Error:', error.response.data.message);
+    } else if (error.message) {
+      console.error('Network Error:', error.message);
     }
     return Promise.reject(error);
   }
@@ -79,11 +80,19 @@ export const hackathonAPI = {
 
 // Team API
 export const teamAPI = {
+  // Basic CRUD
+  create: (data) => api.post('/teams', data),
   register: (data) => api.post('/teams/register', data),
   getByHackathon: (hackathonId, params) => api.get(`/teams/hackathon/${hackathonId}`, { params }),
   getById: (id) => api.get(`/teams/${id}`),
   update: (id, data) => api.put(`/teams/${id}`, data),
+  delete: (id) => api.delete(`/teams/${id}`),
   getMyTeams: () => api.get('/teams/my'),
+  
+  // Check if user is registered for a hackathon
+  getUserTeamForHackathon: (hackathonId) => api.get(`/teams/my/hackathon/${hackathonId}`),
+  
+  // Team Management
   checkIn: (id) => api.post(`/teams/${id}/checkin`),
   checkInMember: (teamId, memberId) => api.post(`/teams/${teamId}/members/${memberId}/checkin`),
   assign: (id, data) => api.put(`/teams/${id}/assign`, data),
@@ -92,19 +101,31 @@ export const teamAPI = {
   eliminate: (id, data) => api.post(`/teams/${id}/eliminate`, data),
   getLeaderboard: (hackathonId, params) => api.get(`/teams/hackathon/${hackathonId}/leaderboard`, { params }),
   
-  // Join Requests
-  requestToJoin: (teamId, data) => api.post(`/teams/${teamId}/join-request`, data),
-  getJoinRequests: () => api.get('/teams/join-requests'),
-  acceptJoinRequest: (requestId) => api.post(`/teams/join-requests/${requestId}/accept`),
-  rejectJoinRequest: (requestId, data) => api.post(`/teams/join-requests/${requestId}/reject`, data),
-  cancelJoinRequest: (requestId) => api.delete(`/teams/join-requests/${requestId}`),
+  // Admin Actions
+  approveTeam: (id) => api.put(`/teams/${id}/approve`),
+  rejectTeam: (id, data) => api.put(`/teams/${id}/reject`, data),
   
-  // Team Management
-  updateTeamSettings: (id, data) => api.put(`/teams/${id}/settings`, data),
+  // Join Requests (New)
+  sendJoinRequest: (teamId, data) => api.post(`/teams/${teamId}/join-requests`, data),
+  getJoinRequests: (teamId) => api.get(`/teams/${teamId}/join-requests`),
+  getPendingMembers: (teamId) => api.get(`/teams/${teamId}/pending-members`),
+  getMyJoinRequests: () => api.get('/teams/my/join-requests'),
+  acceptJoinRequest: (teamId, requestId) => api.post(`/teams/${teamId}/join-requests/${requestId}/accept`),
+  rejectJoinRequest: (teamId, requestId, data) => api.post(`/teams/${teamId}/join-requests/${requestId}/reject`, data),
+  cancelJoinRequest: (teamId, requestId) => api.delete(`/teams/${teamId}/join-requests/${requestId}`),
+  
+  // Member Management
+  searchUsersForTeam: (hackathonId, query, teamId) => api.get(`/teams/hackathon/${hackathonId}/search-users`, { params: { query, teamId } }),
   inviteMember: (id, data) => api.post(`/teams/${id}/invite`, data),
   removeMember: (teamId, memberId) => api.delete(`/teams/${teamId}/members/${memberId}`),
-  leaveTeam: (id) => api.post(`/teams/${id}/leave`),
+  leaveTeam: (teamId) => api.post(`/teams/${teamId}/leave`),
   transferLeadership: (teamId, memberId) => api.put(`/teams/${teamId}/transfer-leadership`, { newLeader: memberId }),
+  
+  // Team Settings
+  updateTeamSettings: (id, data) => api.put(`/teams/${id}/settings`, data),
+  
+  // Old compatibility (keeping for backward compatibility)
+  requestToJoin: (teamId, data) => api.post(`/teams/${teamId}/join-request`, data),
 };
 
 // Payment API

@@ -17,6 +17,7 @@ import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import AdminDashboard from "./pages/admin/Dashboard";
 import Hackathons from "./pages/Hackathons";
+import Notifications from "./pages/Notifications";
 import HackathonDetail from "./pages/HackathonDetail";
 import CreateHackathon from "./pages/CreateHackathon";
 import MyCoordinations from "./pages/MyCoordinations";
@@ -25,6 +26,7 @@ import JudgeDashboard from "./pages/JudgeDashboard";
 import TeamDetail from "./pages/TeamDetail";
 import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
+import TeamRequests from "./pages/TeamRequests";
 
 
 
@@ -114,6 +116,22 @@ function App() {
               element={
                 <ProtectedRoute>
                   <Profile />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/notifications"
+              element={
+                <ProtectedRoute>
+                  <Notifications />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/team-requests"
+              element={
+                <ProtectedRoute>
+                  <TeamRequests />
                 </ProtectedRoute>
               }
             />

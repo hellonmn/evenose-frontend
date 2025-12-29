@@ -19,6 +19,10 @@ import {
   Target,
   AlertCircle,
   ChevronRight,
+  Link2,
+  Share2,
+  Copy,
+  Search,
 } from 'lucide-react';
 import { hackathonAPI, teamAPI } from '../services/api';
 import { useAuthStore } from '../store';
@@ -37,12 +41,19 @@ export default function HackathonDetail() {
   const [activeTab, setActiveTab] = useState('overview');
   const [teams, setTeams] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
+  const [userTeam, setUserTeam] = useState(null);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const [showJoinRequestModal, setShowJoinRequestModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [inviteType, setInviteType] = useState('coordinator');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
 
   useEffect(() => {
     fetchHackathon();
+    checkUserRegistration();
   }, [id]);
 
   const fetchHackathon = async () => {
@@ -76,6 +87,20 @@ export default function HackathonDetail() {
     }
   };
 
+  const checkUserRegistration = async () => {
+    if (!user) return;
+    
+    try {
+      const response = await teamAPI.getUserTeamForHackathon(id);
+      if (response.data.team) {
+        setUserTeam(response.data.team);
+      }
+    } catch (error) {
+      // User not registered, that's fine
+      console.log('User not registered for this hackathon');
+    }
+  };
+
   const isOrganizerOrCoordinator = (hack = hackathon) => {
     if (!hack || !user) return false;
     const isOrg = hack.organizer?._id === user._id || hack.organizer === user._id;
@@ -88,12 +113,69 @@ export default function HackathonDetail() {
     return hack.organizer?._id === user._id || hack.organizer === user._id;
   };
 
+  const isAdmin = () => {
+    return user?.roles?.includes('admin') || user?.roles?.includes('super_admin');
+  };
+
   const handleRegister = () => {
     if (!user) {
       navigate('/login');
       return;
     }
+    
+    if (userTeam) {
+      toast.error('You are already registered for this hackathon');
+      return;
+    }
+    
     setShowRegisterModal(true);
+  };
+
+  const handleJoinRequest = () => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    setShowJoinRequestModal(true);
+  };
+
+  const handleShareTeamLink = () => {
+    if (!userTeam) return;
+    setShowShareModal(true);
+  };
+
+  const searchUsers = async (query) => {
+    if (!query || query.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+
+    setSearching(true);
+    try {
+      const response = await teamAPI.searchUsersForTeam(id, query);
+      setSearchResults(response.data.users || []);
+    } catch (error) {
+      console.error('Search failed:', error);
+      toast.error('Failed to search users');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const sendJoinRequest = async (userId) => {
+    if (!userTeam) {
+      toast.error('You need to have a team to send requests');
+      return;
+    }
+
+    try {
+      await teamAPI.sendJoinRequest(userTeam._id, { userId });
+      toast.success('Join request sent successfully!');
+      setSearchResults([]);
+      setSearchQuery('');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to send join request');
+    }
   };
 
   const handleInvite = async (data) => {
@@ -122,6 +204,18 @@ export default function HackathonDetail() {
       console.error('Failed to invite:', error);
       toast.error(error.response?.data?.message || 'Failed to send invitation');
     }
+  };
+
+  const copyTeamLink = () => {
+    const link = `${window.location.origin}/teams/${userTeam._id}/join`;
+    navigator.clipboard.writeText(link);
+    toast.success('Team join link copied to clipboard!');
+  };
+
+  const copyShareableLink = () => {
+    const link = `${window.location.origin}/hackathons/${hackathon._id}`;
+    navigator.clipboard.writeText(link);
+    toast.success('Hackathon link copied to clipboard!');
   };
 
   if (loading) {
@@ -158,8 +252,12 @@ export default function HackathonDetail() {
     { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
   ];
 
-  if (isOrganizerOrCoordinator()) {
+  if (isOrganizerOrCoordinator() || isAdmin()) {
     tabs.push({ id: 'teams', label: 'Teams', icon: Users });
+  }
+
+  if (isAdmin()) {
+    tabs.push({ id: 'registrations', label: 'Registrations', icon: CheckCircle });
   }
 
   return (
@@ -218,6 +316,15 @@ export default function HackathonDetail() {
               </div>
 
               <div className="flex gap-3 flex-wrap">
+                <Button
+                  variant="outline"
+                  icon={Share2}
+                  onClick={copyShareableLink}
+                  className="bg-white/10 backdrop-blur-sm border-white/20 text-white hover:bg-white/20"
+                >
+                  Share
+                </Button>
+
                 {isOrganizer() && (
                   <Button
                     variant="outline"
@@ -228,20 +335,75 @@ export default function HackathonDetail() {
                     Edit
                   </Button>
                 )}
+
+                {/* Registration/Team Management Buttons */}
                 {hackathon.status === 'registration_open' && !isOrganizerOrCoordinator() && (
-                  <Button
-                    icon={UserPlus}
-                    onClick={handleRegister}
-                    className="bg-white text-indigo-600 hover:bg-indigo-50"
-                  >
-                    Register Team
-                  </Button>
+                  <>
+                    {!userTeam ? (
+                      <Button
+                        icon={UserPlus}
+                        onClick={handleRegister}
+                        className="bg-white text-indigo-600 hover:bg-indigo-50"
+                      >
+                        Register Team
+                      </Button>
+                    ) : (
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          icon={Users}
+                          onClick={() => navigate(`/teams/${userTeam._id}`)}
+                          className="bg-white/10 backdrop-blur-sm border-white/20 text-white hover:bg-white/20"
+                        >
+                          My Team
+                        </Button>
+                        {userTeam.leader === user._id || userTeam.leader?._id === user._id ? (
+                          <Button
+                            icon={Link2}
+                            onClick={handleShareTeamLink}
+                            className="bg-white text-indigo-600 hover:bg-indigo-50"
+                          >
+                            Invite Members
+                          </Button>
+                        ) : null}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </div>
           </motion.div>
         </div>
       </div>
+
+      {/* User Team Status Banner */}
+      {userTeam && (
+        <div className="bg-gradient-to-r from-green-50 to-emerald-50 border-b-2 border-green-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <CheckCircle className="w-5 h-5 text-green-600" />
+                <div>
+                  <p className="font-semibold text-gray-900">
+                    You're registered as part of "{userTeam.teamName}"
+                  </p>
+                  <p className="text-sm text-gray-600">
+                    {userTeam.members?.length || 0} members • 
+                    Status: {userTeam.registrationStatus}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(`/teams/${userTeam._id}`)}
+              >
+                View Team
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="border-b-2 border-gray-200 bg-white/90 backdrop-blur-xl sticky top-16 z-40">
@@ -279,16 +441,20 @@ export default function HackathonDetail() {
           {activeTab === 'overview' && <OverviewTab hackathon={hackathon} />}
           {activeTab === 'rounds' && <RoundsTab rounds={hackathon.rounds} />}
           {activeTab === 'leaderboard' && <LeaderboardTab leaderboard={leaderboard} />}
-          {activeTab === 'teams' && isOrganizerOrCoordinator() && (
+          {activeTab === 'teams' && (isOrganizerOrCoordinator() || isAdmin()) && (
             <TeamsTab 
               teams={teams} 
               hackathon={hackathon}
               isOrganizer={isOrganizer()}
+              isAdmin={isAdmin()}
               onInvite={(type) => {
                 setInviteType(type);
                 setShowInviteModal(true);
               }}
             />
+          )}
+          {activeTab === 'registrations' && isAdmin() && (
+            <RegistrationsTab hackathon={hackathon} teams={teams} />
           )}
         </motion.div>
       </div>
@@ -298,8 +464,27 @@ export default function HackathonDetail() {
         isOpen={showRegisterModal}
         onClose={() => setShowRegisterModal(false)}
         hackathon={hackathon}
-        onSuccess={fetchHackathon}
+        onSuccess={() => {
+          fetchHackathon();
+          checkUserRegistration();
+        }}
       />
+
+      {/* Share Team Link Modal */}
+      {userTeam && (
+        <ShareTeamLinkModal
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          team={userTeam}
+          hackathon={hackathon}
+          onSearch={searchUsers}
+          searchResults={searchResults}
+          searching={searching}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          onSendRequest={sendJoinRequest}
+        />
+      )}
 
       {/* Invite Modal */}
       <InviteModal
@@ -312,7 +497,7 @@ export default function HackathonDetail() {
   );
 }
 
-// Overview Tab
+// Overview Tab Component
 function OverviewTab({ hackathon }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -326,6 +511,13 @@ function OverviewTab({ hackathon }) {
           <p className="text-gray-700 whitespace-pre-wrap leading-relaxed">
             {hackathon.description}
           </p>
+          <div className="flex mt-4">
+            <img src={hackathon.organizer?.profilePicture || 'https://i.pinimg.com/originals/c5/07/8e/c5078ec7b5679976947d90e4a19e1bbb.jpg'} alt="Organizer" className="w-12 h-12 rounded-full object-cover mr-4" />
+            <div>
+              <h3 className="font-bold text-gray-900">Organized by</h3>
+              <p className="text-gray-600">{hackathon.organizer?.fullName || 'Organizer Name'}</p>
+            </div>
+          </div>
         </motion.div>
 
         {hackathon.judgingCriteria && (
@@ -383,8 +575,12 @@ function OverviewTab({ hackathon }) {
           animate={{ opacity: 1, x: 0 }}
           className="bg-white border-2 border-gray-200 rounded-3xl p-8 sticky top-32"
         >
+          <div className="flex mb-4">
+            <img className='rounded-xl border border-gray-200' src="https://d8it4huxumps7.cloudfront.net/uploads/images/opportunity/mobile_banner/694e8a2ea176b_e-raksha-hackathon-2026.png?d=700x400" alt="" />
+          </div>
           <h2 className="text-xl font-bold text-gray-900 mb-6 tracking-tight">Quick Info</h2>
           <div className="space-y-5">
+            
             <InfoItem
               icon={Calendar}
               label="Registration"
@@ -430,7 +626,7 @@ function OverviewTab({ hackathon }) {
   );
 }
 
-// Rounds Tab
+// Rounds Tab Component
 function RoundsTab({ rounds }) {
   return (
     <div className="space-y-4">
@@ -497,7 +693,7 @@ function RoundsTab({ rounds }) {
   );
 }
 
-// Leaderboard Tab
+// Leaderboard Tab Component
 function LeaderboardTab({ leaderboard }) {
   return (
     <div className="bg-white border-2 border-gray-200 rounded-3xl overflow-hidden">
@@ -547,10 +743,10 @@ function LeaderboardTab({ leaderboard }) {
                     </div>
                   </td>
                   <td className="px-8 py-5 whitespace-nowrap">
-                    <div className="font-semibold text-gray-900">{team.name}</div>
+                    <div className="font-semibold text-gray-900">{team.teamName || team.name}</div>
                   </td>
                   <td className="px-8 py-5 whitespace-nowrap">
-                    <div className="text-2xl font-bold text-indigo-600">{team.totalScore || 0}</div>
+                    <div className="text-2xl font-bold text-indigo-600">{team.totalScore || team.overallScore || 0}</div>
                   </td>
                   <td className="px-8 py-5 whitespace-nowrap">
                     <div className="flex items-center gap-2 text-gray-600">
@@ -575,28 +771,75 @@ function LeaderboardTab({ leaderboard }) {
   );
 }
 
-// Teams Tab
-function TeamsTab({ teams, hackathon, isOrganizer, onInvite }) {
+// Teams Tab Component (Enhanced)
+function TeamsTab({ teams, hackathon, isOrganizer, isAdmin, onInvite }) {
+  const navigate = useNavigate();
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredTeams = teams.filter(team => {
+    const matchesStatus = filterStatus === 'all' || team.registrationStatus === filterStatus;
+    const matchesSearch = !searchQuery || 
+      team.teamName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      team.teamNumber?.includes(searchQuery);
+    return matchesStatus && matchesSearch;
+  });
+
   return (
     <div className="space-y-6">
-      {isOrganizer && (
+      {/* Actions Bar */}
+      <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
         <div className="flex gap-3 flex-wrap">
-          <Button icon={UserPlus} onClick={() => onInvite('coordinator')}>
-            Invite Coordinator
-          </Button>
-          <Button variant="outline" icon={UserPlus} onClick={() => onInvite('judge')}>
-            Invite Judge
-          </Button>
+          {isOrganizer && (
+            <>
+              <Button icon={UserPlus} onClick={() => onInvite('coordinator')}>
+                Invite Coordinator
+              </Button>
+              <Button variant="outline" icon={UserPlus} onClick={() => onInvite('judge')}>
+                Invite Judge
+              </Button>
+            </>
+          )}
+          {isAdmin && (
+            <Button variant="outline" icon={Download} onClick={() => {
+              // Export functionality
+              toast.info('Export feature coming soon!');
+            }}>
+              Export Data
+            </Button>
+          )}
         </div>
-      )}
 
+        <div className="flex gap-3 w-full sm:w-auto">
+          <Input
+            icon={Search}
+            placeholder="Search teams..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full sm:w-64"
+          />
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="px-4 py-2 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+          >
+            <option value="all">All Status</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Teams Table */}
       <div className="bg-white border-2 border-gray-200 rounded-3xl overflow-hidden">
-        {teams && teams.length > 0 ? (
+        {filteredTeams && filteredTeams.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="min-w-full">
               <thead className="bg-gray-50">
                 <tr>
                   <th className="px-8 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Team</th>
+                  <th className="px-8 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Leader</th>
                   <th className="px-8 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Members</th>
                   <th className="px-8 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Status</th>
                   <th className="px-8 py-4 text-left text-xs font-bold text-gray-700 uppercase tracking-wider">Payment</th>
@@ -604,7 +847,7 @@ function TeamsTab({ teams, hackathon, isOrganizer, onInvite }) {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y-2 divide-gray-200">
-                {teams.map((team, index) => (
+                {filteredTeams.map((team, index) => (
                   <motion.tr 
                     key={team._id}
                     initial={{ opacity: 0, x: -20 }}
@@ -613,7 +856,17 @@ function TeamsTab({ teams, hackathon, isOrganizer, onInvite }) {
                     className="hover:bg-gray-50 transition-colors"
                   >
                     <td className="px-8 py-5 whitespace-nowrap">
-                      <div className="font-semibold text-gray-900">{team.name}</div>
+                      <div>
+                        <div className="font-semibold text-gray-900">{team.teamName}</div>
+                        {team.teamNumber && (
+                          <div className="text-sm text-gray-500">#{team.teamNumber}</div>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-8 py-5 whitespace-nowrap">
+                      <div className="text-sm text-gray-900">
+                        {team.leader?.fullName || 'N/A'}
+                      </div>
                     </td>
                     <td className="px-8 py-5 whitespace-nowrap">
                       <div className="flex items-center gap-2 text-gray-600">
@@ -622,19 +875,65 @@ function TeamsTab({ teams, hackathon, isOrganizer, onInvite }) {
                       </div>
                     </td>
                     <td className="px-8 py-5 whitespace-nowrap">
-                      <Badge variant={team.status === 'approved' ? 'success' : 'warning'}>
-                        {team.status}
+                      <Badge variant={
+                        team.registrationStatus === 'approved' ? 'success' : 
+                        team.registrationStatus === 'pending' ? 'warning' : 'danger'
+                      }>
+                        {team.registrationStatus}
                       </Badge>
                     </td>
                     <td className="px-8 py-5 whitespace-nowrap">
-                      <Badge variant={team.paymentStatus === 'completed' ? 'success' : 'secondary'}>
-                        {team.paymentStatus || 'pending'}
+                      <Badge variant={
+                        team.payment?.status === 'completed' ? 'success' : 
+                        team.payment?.status === 'pending' ? 'warning' : 'secondary'
+                      }>
+                        {team.payment?.status || 'pending'}
                       </Badge>
                     </td>
                     <td className="px-8 py-5 whitespace-nowrap">
-                      <Link to={`/teams/${team._id}`}>
-                        <Button size="sm" variant="outline">View Details</Button>
-                      </Link>
+                      <div className="flex gap-2">
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          onClick={() => navigate(`/teams/${team._id}`)}
+                        >
+                          View
+                        </Button>
+                        {isAdmin && team.registrationStatus === 'pending' && (
+                          <>
+                            <Button 
+                              size="sm" 
+                              variant="primary"
+                              onClick={async () => {
+                                try {
+                                  await teamAPI.approveTeam(team._id);
+                                  toast.success('Team approved!');
+                                  window.location.reload();
+                                } catch (error) {
+                                  toast.error('Failed to approve team');
+                                }
+                              }}
+                            >
+                              Approve
+                            </Button>
+                            <Button 
+                              size="sm" 
+                              variant="danger"
+                              onClick={async () => {
+                                try {
+                                  await teamAPI.rejectTeam(team._id);
+                                  toast.success('Team rejected');
+                                  window.location.reload();
+                                } catch (error) {
+                                  toast.error('Failed to reject team');
+                                }
+                              }}
+                            >
+                              Reject
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </motion.tr>
                 ))}
@@ -646,9 +945,67 @@ function TeamsTab({ teams, hackathon, isOrganizer, onInvite }) {
             <div className="w-20 h-20 rounded-2xl bg-gray-50 flex items-center justify-center mx-auto mb-4">
               <Users className="w-10 h-10 text-gray-400" />
             </div>
-            <p className="text-gray-600">No teams registered yet</p>
+            <p className="text-gray-600">
+              {searchQuery || filterStatus !== 'all' ? 'No teams match your filters' : 'No teams registered yet'}
+            </p>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// Registrations Tab (Admin Only)
+function RegistrationsTab({ hackathon, teams }) {
+  const stats = {
+    total: teams.length,
+    approved: teams.filter(t => t.registrationStatus === 'approved').length,
+    pending: teams.filter(t => t.registrationStatus === 'pending').length,
+    rejected: teams.filter(t => t.registrationStatus === 'rejected').length,
+    paid: teams.filter(t => t.payment?.status === 'completed').length,
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Stats Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="bg-white border-2 border-gray-200 rounded-2xl p-6">
+          <div className="text-3xl font-bold text-gray-900">{stats.total}</div>
+          <div className="text-sm text-gray-600 mt-1">Total Teams</div>
+        </div>
+        <div className="bg-white border-2 border-green-200 rounded-2xl p-6">
+          <div className="text-3xl font-bold text-green-600">{stats.approved}</div>
+          <div className="text-sm text-gray-600 mt-1">Approved</div>
+        </div>
+        <div className="bg-white border-2 border-yellow-200 rounded-2xl p-6">
+          <div className="text-3xl font-bold text-yellow-600">{stats.pending}</div>
+          <div className="text-sm text-gray-600 mt-1">Pending</div>
+        </div>
+        <div className="bg-white border-2 border-red-200 rounded-2xl p-6">
+          <div className="text-3xl font-bold text-red-600">{stats.rejected}</div>
+          <div className="text-sm text-gray-600 mt-1">Rejected</div>
+        </div>
+        <div className="bg-white border-2 border-blue-200 rounded-2xl p-6">
+          <div className="text-3xl font-bold text-blue-600">{stats.paid}</div>
+          <div className="text-sm text-gray-600 mt-1">Paid</div>
+        </div>
+      </div>
+
+      {/* Registration Timeline */}
+      <div className="bg-white border-2 border-gray-200 rounded-3xl p-8">
+        <h3 className="text-xl font-bold text-gray-900 mb-4">Registration Status</h3>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-gray-600">Capacity</span>
+            <span className="font-semibold">{hackathon.currentRegistrations}/{hackathon.maxTeams}</span>
+          </div>
+          <div className="w-full bg-gray-200 rounded-full h-3">
+            <div 
+              className="bg-indigo-600 h-3 rounded-full transition-all"
+              style={{ width: `${(hackathon.currentRegistrations / hackathon.maxTeams) * 100}%` }}
+            ></div>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -669,7 +1026,7 @@ function InfoItem({ icon: Icon, label, value }) {
   );
 }
 
-// Register Modal
+// Register Modal Component
 function RegisterModal({ isOpen, onClose, hackathon, onSuccess }) {
   const [teamName, setTeamName] = useState('');
   const [projectTitle, setProjectTitle] = useState('');
@@ -726,7 +1083,128 @@ function RegisterModal({ isOpen, onClose, hackathon, onSuccess }) {
   );
 }
 
-// Invite Modal
+// Share Team Link Modal Component
+function ShareTeamLinkModal({ 
+  isOpen, 
+  onClose, 
+  team, 
+  hackathon,
+  onSearch,
+  searchResults,
+  searching,
+  searchQuery,
+  setSearchQuery,
+  onSendRequest
+}) {
+  const teamLink = `${window.location.origin}/teams/${team._id}/join`;
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(teamLink);
+    toast.success('Team join link copied to clipboard!');
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Invite Team Members">
+      <div className="space-y-6">
+        {/* Share Link Section */}
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">
+            Share Team Join Link
+          </label>
+          <div className="flex gap-2">
+            <Input
+              value={teamLink}
+              readOnly
+              className="flex-1"
+            />
+            <Button icon={Copy} onClick={copyLink}>
+              Copy
+            </Button>
+          </div>
+          <p className="text-sm text-gray-500 mt-2">
+            Share this link with people you want to invite to your team
+          </p>
+        </div>
+
+        {/* Divider */}
+        <div className="relative">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-gray-200"></div>
+          </div>
+          <div className="relative flex justify-center text-sm">
+            <span className="px-4 bg-white text-gray-500">Or search and invite</span>
+          </div>
+        </div>
+
+        {/* Search Section */}
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">
+            Search Users
+          </label>
+          <Input
+            icon={Search}
+            placeholder="Search by name, email, or username..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              onSearch(e.target.value);
+            }}
+          />
+
+          {/* Search Results */}
+          {searching && (
+            <div className="mt-3 text-center text-gray-500">
+              <div className="animate-spin w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full mx-auto"></div>
+            </div>
+          )}
+
+          {!searching && searchResults.length > 0 && (
+            <div className="mt-3 space-y-2 max-h-60 overflow-y-auto">
+              {searchResults.map((user) => (
+                <div
+                  key={user._id}
+                  className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center">
+                      <span className="font-semibold text-indigo-600">
+                        {user.fullName.charAt(0)}
+                      </span>
+                    </div>
+                    <div>
+                      <div className="font-medium text-gray-900">{user.fullName}</div>
+                      <div className="text-sm text-gray-500">@{user.username}</div>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => onSendRequest(user._id)}
+                  >
+                    Send Request
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!searching && searchQuery && searchResults.length === 0 && (
+            <div className="mt-3 text-center text-gray-500">
+              No users found
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end">
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// Invite Modal Component
 function InviteModal({ isOpen, onClose, type, onSubmit }) {
   const [emailOrUsername, setEmailOrUsername] = useState('');
   const [permissions, setPermissions] = useState({
